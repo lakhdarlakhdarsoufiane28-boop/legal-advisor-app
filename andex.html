@@ -1,0 +1,238 @@
+﻿
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>مستشارك القانوني في جيبك</title>
+    
+    <!-- PWA Meta Tags -->
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="theme-color" content="#059669">
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&display=swap" rel="stylesheet">
+    
+    <!-- React & Babel -->
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <style>
+        body { font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparent; }
+        .safe-bottom { padding-bottom: env(safe-area-inset-bottom); }
+        .safe-top { padding-top: env(safe-area-inset-top); }
+        .custom-scrollbar::-webkit-scrollbar { width: 4px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #e2e8f0; border-radius: 10px; }
+    </style>
+</head>
+<body class="bg-slate-50">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef } = React;
+
+        // Custom SVG Icons because lucide-react needs a wrapper
+        const Icon = ({ name, size = 20, className = "" }) => {
+            return <i data-lucide={name} className={className} style={{ width: size, height: size }}></i>;
+        };
+
+        const App = () => {
+            const [lang, setLang] = useState('ar');
+            const [activeTab, setActiveTab] = useState('home');
+            const [query, setQuery] = useState('');
+            const [chatHistory, setChatHistory] = useState([]);
+            const [isLoading, setIsLoading] = useState(false);
+            const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+            const [draftMode, setDraftMode] = useState(false);
+            const chatEndRef = useRef(null);
+
+            const apiKey = ""; // Provided at runtime
+
+            const t = {
+                ar: { title: "مستشارك القانوني", subtitle: "دليلك القانوني الموثوق بالمغرب", placeholder: "اسأل عن قانون أو اطلب صياغة عقد...", home: "الرئيسية", consult: "الاستشارات", drafting: "صياغة العقود", loading: "جاري تحليل النصوص...", copy: "نسخ", download: "تحميل", install: "تثبيت التطبيق" },
+                fr: { title: "Conseiller Juridique", subtitle: "Votre guide juridique fiable au Maroc", placeholder: "Posez une question...", home: "Accueil", consult: "Consultations", drafting: "Rédaction", loading: "Analyse en cours...", copy: "Copier", download: "Télécharger", install: "Installer" },
+                en: { title: "Legal Advisor", subtitle: "Your Trusted Legal Guide in Morocco", placeholder: "Ask a question...", home: "Home", consult: "Consultations", drafting: "Drafting", loading: "Analyzing...", copy: "Copy", download: "Download", install: "Install" }
+            };
+
+            useEffect(() => {
+                lucide.createIcons();
+                chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+            }, [chatHistory, activeTab, isSidebarOpen, lang]);
+
+            const handleSearch = async (e) => {
+                e.preventDefault();
+                if (!query.trim()) return;
+
+                const userMsg = { role: 'user', text: query };
+                setChatHistory(prev => [...prev, userMsg]);
+                const currentQuery = query;
+                setQuery('');
+                setIsLoading(true);
+                setActiveTab('chat');
+
+                const systemPrompt = `You are "Legal Advisor in your Pocket", expert in Moroccan Law. Lang: ${lang}. Mode: ${draftMode ? 'DRAFTING' : 'CONSULTATION'}.`;
+
+                try {
+                    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            contents: [{ parts: [{ text: currentQuery }] }],
+                            systemInstruction: { parts: [{ text: systemPrompt }] }
+                        })
+                    });
+                    
+                    const data = await response.json();
+                    const aiText = data.candidates?.[0]?.content?.parts?.[0]?.text || "Error";
+                    setChatHistory(prev => [...prev, { role: 'ai', text: aiText, isDraft: draftMode }]);
+                } catch (error) {
+                    setChatHistory(prev => [...prev, { role: 'error', text: "Connection error." }]);
+                } finally {
+                    setIsLoading(false);
+                }
+            };
+
+            const copyToClipboard = (text) => {
+                const el = document.createElement('textarea');
+                el.value = text;
+                document.body.appendChild(el);
+                el.select();
+                document.execCommand('copy');
+                document.body.removeChild(el);
+            };
+
+            return (
+                <div className={`flex flex-col h-screen bg-slate-50 overflow-hidden ${lang === 'ar' ? 'rtl' : 'ltr'}`} dir={lang === 'ar' ? 'rtl' : 'ltr'}>
+                    
+                    {/* Header */}
+                    <header className="bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between sticky top-0 z-50 shadow-sm safe-top">
+                        <div className="flex items-center gap-2">
+                            <button onClick={() => setIsSidebarOpen(true)} className="p-2 hover:bg-slate-100 rounded-lg lg:hidden">
+                                <Icon name="menu" />
+                            </button>
+                            <div className="flex items-center gap-2">
+                                <div className="bg-emerald-600 p-1.5 rounded-xl text-white shadow-md">
+                                    <Icon name="scale" size={20} />
+                                </div>
+                                <h1 className="font-bold text-lg text-slate-800 tracking-tight">{t[lang].title}</h1>
+                            </div>
+                        </div>
+                        <div className="flex items-center bg-slate-100 rounded-lg p-1">
+                            {['ar', 'fr', 'en'].map(l => (
+                                <button key={l} onClick={() => setLang(l)} className={`px-2 py-1 text-[10px] font-bold rounded-md transition-all ${lang === l ? 'bg-white text-emerald-600 shadow-sm' : 'text-slate-400'}`}>
+                                    {l.toUpperCase()}
+                                </button>
+                            ))}
+                        </div>
+                    </header>
+
+                    <div className="flex flex-1 overflow-hidden relative">
+                        {/* Sidebar Overlay */}
+                        {isSidebarOpen && <div className="fixed inset-0 bg-black/20 backdrop-blur-sm z-40 lg:hidden" onClick={() => setIsSidebarOpen(false)}></div>}
+                        
+                        {/* Sidebar */}
+                        <aside className={`fixed lg:static inset-y-0 ${lang === 'ar' ? 'right-0' : 'left-0'} w-72 bg-white border-x border-slate-200 z-50 transition-transform duration-300 transform ${isSidebarOpen ? 'translate-x-0' : (lang === 'ar' ? 'translate-x-full' : '-translate-x-full') + ' lg:translate-x-0'}`}>
+                            <div className="p-6 h-full flex flex-col">
+                                <div className="flex items-center justify-between mb-8 lg:hidden">
+                                    <span className="font-bold uppercase text-xs tracking-widest text-slate-400">Menu</span>
+                                    <button onClick={() => setIsSidebarOpen(false)} className="p-2 bg-slate-50 rounded-full"><Icon name="x" size={18} /></button>
+                                </div>
+                                <nav className="space-y-2 flex-1">
+                                    <button onClick={() => {setActiveTab('home'); setIsSidebarOpen(false); setDraftMode(false);}} className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all ${activeTab === 'home' ? 'bg-emerald-50 text-emerald-700 font-bold' : 'text-slate-600'}`}>
+                                        <Icon name="home" size={18} /> {t[lang].home}
+                                    </button>
+                                    <button onClick={() => {setActiveTab('chat'); setIsSidebarOpen(false); setDraftMode(false);}} className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all ${activeTab === 'chat' && !draftMode ? 'bg-emerald-50 text-emerald-700 font-bold' : 'text-slate-600'}`}>
+                                        <Icon name="message-square" size={18} /> {t[lang].consult}
+                                    </button>
+                                    <button onClick={() => {setActiveTab('chat'); setIsSidebarOpen(false); setDraftMode(true);}} className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all ${draftMode ? 'bg-blue-50 text-blue-700 font-bold border border-blue-100' : 'text-slate-600'}`}>
+                                        <Icon name="file-text" size={18} /> {t[lang].drafting}
+                                    </button>
+                                </nav>
+                                <div className="mt-auto p-4 bg-slate-50 rounded-2xl border border-slate-100">
+                                    <p className="text-[10px] text-slate-400 text-center leading-relaxed">© 2024 LegalAdvisor.ma <br/> Morocco's Smart Legal Guide</p>
+                                </div>
+                            </div>
+                        </aside>
+
+                        {/* Main Content */}
+                        <main className="flex-1 flex flex-col min-w-0 bg-slate-50 overflow-hidden">
+                            {activeTab === 'home' ? (
+                                <div className="flex-1 flex flex-col items-center justify-center p-6 text-center space-y-8 animate-in fade-in duration-700">
+                                    <div className="space-y-4 max-w-lg">
+                                        <div className="inline-block px-4 py-1.5 bg-emerald-100 text-emerald-700 rounded-full text-[10px] font-black tracking-widest uppercase">Moroccan Law Assistant</div>
+                                        <h2 className="text-3xl md:text-5xl font-black text-slate-800 leading-tight">{t[lang].subtitle}</h2>
+                                    </div>
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 w-full max-w-xl">
+                                        <button onClick={() => {setActiveTab('chat'); setDraftMode(false);}} className="bg-white p-8 rounded-[2.5rem] shadow-xl shadow-emerald-900/5 hover:scale-105 transition-all text-center group active:scale-95 border-b-4 border-emerald-500">
+                                            <div className="w-16 h-16 bg-emerald-100 text-emerald-600 rounded-3xl flex items-center justify-center mx-auto mb-4"><Icon name="search" size={32} /></div>
+                                            <span className="font-bold text-lg">{t[lang].consult}</span>
+                                        </button>
+                                        <button onClick={() => {setActiveTab('chat'); setDraftMode(true);}} className="bg-white p-8 rounded-[2.5rem] shadow-xl shadow-blue-900/5 hover:scale-105 transition-all text-center group active:scale-95 border-b-4 border-blue-500">
+                                            <div className="w-16 h-16 bg-blue-100 text-blue-600 rounded-3xl flex items-center justify-center mx-auto mb-4"><Icon name="plus" size={32} /></div>
+                                            <span className="font-bold text-lg">{t[lang].drafting}</span>
+                                        </button>
+                                    </div>
+                                </div>
+                            ) : (
+                                <div className="flex flex-col h-full bg-white lg:m-4 lg:rounded-[2rem] lg:shadow-xl border-slate-200 overflow-hidden relative">
+                                    <div className="flex-1 overflow-y-auto p-4 space-y-6 custom-scrollbar bg-slate-50/50">
+                                        {chatHistory.length === 0 && (
+                                            <div className="h-full flex flex-col items-center justify-center text-slate-300 opacity-50 space-y-4">
+                                                <div className="p-6 bg-slate-100 rounded-full"><Icon name={draftMode ? "file-text" : "message-square"} size={48} /></div>
+                                                <p className="text-sm font-bold">{draftMode ? t[lang].placeholder : "كيف يمكنني مساعدتك اليوم؟"}</p>
+                                            </div>
+                                        )}
+                                        {chatHistory.map((msg, i) => (
+                                            <div key={i} className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+                                                <div className={`max-w-[92%] rounded-2xl px-5 py-4 shadow-sm ${msg.role === 'user' ? 'bg-emerald-600 text-white rounded-br-none' : 'bg-white border border-slate-200 text-slate-800 rounded-bl-none'}`}>
+                                                    <div className={`text-sm leading-relaxed whitespace-pre-wrap ${msg.isDraft ? 'font-serif bg-blue-50/50 p-3 border-r-4 border-blue-500 rounded' : ''}`}>{msg.text}</div>
+                                                    {msg.role === 'ai' && (
+                                                        <div className="mt-4 flex gap-2 border-t border-slate-100 pt-3">
+                                                            <button onClick={() => copyToClipboard(msg.text)} className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 rounded-lg text-[10px] font-bold active:bg-slate-200"><Icon name="copy" size={12} /> {t[lang].copy}</button>
+                                                            {msg.isDraft && <button className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 text-white rounded-lg text-[10px] font-bold"><Icon name="download" size={12} /> {t[lang].download}</button>}
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            </div>
+                                        ))}
+                                        {isLoading && (
+                                            <div className="flex justify-start">
+                                                <div className="bg-white border border-slate-200 rounded-2xl px-6 py-4 flex gap-3 items-center animate-pulse">
+                                                    <div className="flex gap-1"><div className="w-1.5 h-1.5 bg-emerald-500 rounded-full animate-bounce"></div><div className="w-1.5 h-1.5 bg-emerald-500 rounded-full animate-bounce delay-75"></div><div className="w-1.5 h-1.5 bg-emerald-500 rounded-full animate-bounce delay-150"></div></div>
+                                                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-tighter">{t[lang].loading}</span>
+                                                </div>
+                                            </div>
+                                        )}
+                                        <div ref={chatEndRef} />
+                                    </div>
+                                    <div className="p-4 bg-white border-t border-slate-100 safe-bottom">
+                                        <form onSubmit={handleSearch} className="max-w-4xl mx-auto flex gap-2">
+                                            <div className="flex-1 flex items-center bg-slate-100 rounded-2xl px-4 border-2 border-transparent focus-within:border-emerald-500/20 focus-within:bg-white transition-all">
+                                                <input type="text" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t[lang].placeholder} className="flex-1 bg-transparent border-none focus:ring-0 py-3.5 text-sm" />
+                                            </div>
+                                            <button type="submit" disabled={isLoading || !query.trim()} className={`${draftMode ? 'bg-blue-600' : 'bg-emerald-600'} text-white p-3.5 rounded-2xl shadow-lg active:scale-90 disabled:opacity-30 transition-all`}>
+                                                <Icon name="send" size={20} className={lang === 'ar' ? 'rotate-180' : ''} />
+                                            </button>
+                                        </form>
+                                    </div>
+                                </div>
+                            )}
+                        </main>
+                    </div>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
